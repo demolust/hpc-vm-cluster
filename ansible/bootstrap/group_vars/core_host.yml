@@ -1,0 +1,7 @@
+---
+ansible_ssh_common_args: >
+  -o StrictHostKeyChecking=no
+  -o UserKnownHostsFile=/dev/null
+ansible_user: jcastro
+admin_user: jcastro
+virt_group: libvirt

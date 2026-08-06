@@ -1,0 +1,19 @@
+extends: default
+
+rules:
+  empty-lines:
+    max: 2 
+    max-start: 1
+    max-end: 1
+
+  line-length: disable
+
+  commas:
+    level: disable
+    
+  braces:
+    max-spaces-inside: 1
+
+  comments:
+    level: warning
+    require-starting-space: false

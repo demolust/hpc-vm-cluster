@@ -1,0 +1,12 @@
+---
+- name: Bootstrap setup for virt environment
+  hosts: core_host
+  gather_facts: true
+
+  tasks:
+    - name: Prepare Host Networking and Security
+      block:
+        - name: Elevate for 'Prepare Host Networking and Security'
+          ansible.builtin.import_tasks: tasks/host_setup_gen.yml
+      become: true
+

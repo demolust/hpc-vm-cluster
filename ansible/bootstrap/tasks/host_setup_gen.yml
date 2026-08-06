@@ -1,0 +1,111 @@
+---
+- name: Install dependencies (Fedora/RedHat)
+  ansible.builtin.dnf:
+    name:
+      - "@virtualization"
+      - libvirt
+      - qemu-kvm
+      - virt-install
+      - virt-manager
+      - genisoimage
+      - firewalld
+    state: present
+    update_cache: true
+  when: ansible_os_family == "RedHat"
+
+- name: Start and enable virt services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - libvirtd
+  when: ansible_os_family == "RedHat"
+
+- name: Create|Update the user group of {{ admin_user }}
+  ansible.builtin.group:
+    name: "{{ admin_user }}"
+    state: present
+
+- name: Create|Update the user {{ admin_user }}
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: wheel,{{ virt_group }},{{ admin_user }}
+    append: true
+    state: present
+
+- name: Check if bridge br0 exists
+  ansible.builtin.command: nmcli con show br0
+  register: br0_check
+  failed_when: br0_check.rc not in [0, 10]
+  changed_when: false
+
+- name: Configure Bridge Network
+  when: br0_check.rc != 0
+  block:
+    - name: Identify the default physical device natively
+      ansible.builtin.set_fact:
+        active_device: "{{ ansible_default_ipv4.interface }}"
+
+    - name: Get NetworkManager profile name for the active device
+      ansible.builtin.shell: >
+        nmcli -t -f NAME,DEVICE con show --active | grep ":{{ active_device }}$" | cut -d':' -f1
+      register: con_name_query
+      changed_when: false
+
+    - name: Set connection profile name fact
+      ansible.builtin.set_fact:
+        active_con_name: "{{ con_name_query.stdout }}"
+
+    - name: Print the detected interface for debugging
+      ansible.builtin.debug:
+        msg: "Found Connection: '{{ active_con_name }}' on Device: '{{ active_device }}'"
+
+    - name: Create the virtual bridge (br0)
+      ansible.builtin.command: >
+        nmcli con add ifname br0 type bridge con-name br0
+
+    - name: Plug the physical device into the bridge
+      ansible.builtin.command: >
+        nmcli con add type ethernet ifname "{{ active_device }}" master br0 con-name br0-slave
+
+    - name: Swap the network connection
+      ansible.builtin.shell: >
+        nmcli con up br0 && nmcli con down "{{ active_con_name }}"
+      async: 45
+      poll: 0
+      ignore_errors: true
+
+    - name: Wait for host to regain network connectivity
+      ansible.builtin.wait_for_connection:
+        timeout: 60
+        delay: 5
+
+- name: Ensure libvirt images directory exists
+  ansible.builtin.file:
+    path: /var/lib/libvirt/images
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Check if libvirt default pool exists
+  ansible.builtin.command: virsh pool-info default
+  register: pool_check
+  failed_when: false
+  changed_when: false
+
+- name: Set up and start default storage pool (if missing)
+  when: pool_check.rc != 0
+  block:
+    - name: Define default pool
+      ansible.builtin.command: virsh pool-define-as --name default --type dir --target /var/lib/libvirt/images
+
+    - name: Build default pool
+      ansible.builtin.command: virsh pool-build default
+
+    - name: Start default pool
+      ansible.builtin.command: virsh pool-start default
+
+    - name: Set default pool to autostart
+      ansible.builtin.command: virsh pool-autostart default

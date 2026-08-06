@@ -1,0 +1,63 @@
+---
+- name: Check if bridge br0 exists
+  ansible.builtin.command: nmcli con show br0
+  register: br0_check
+  ignore_errors: true
+  changed_when: false
+
+- name: Configure Bridge Network
+  when: br0_check.rc == 0
+  block:
+    - name: Dynamically find the physical device attached to br0
+      ansible.builtin.shell: >
+        ip -o link show master br0 | awk -F': ' '{print $2}'
+      register: physical_dev_query
+      changed_when: false
+
+    - name: Set physical device fact
+      ansible.builtin.set_fact:
+        physical_device: "{{ physical_dev_query.stdout | trim }}"
+
+    - name: Print found hardware device
+      ansible.builtin.debug:
+        msg: "Found physical device bound to bridge: '{{ physical_device }}'"
+
+    - name: Delete previous connections on the physical interface
+      ansible.builtin.command: nmcli con delete eth-resurrected
+      ignore_errors: true
+
+    - name: Recreate standard connection on the physical interface
+      ansible.builtin.shell: >
+        nmcli con add type ethernet ifname "{{ physical_device }}" con-name "eth-resurrected" &&
+        nmcli con up "eth-resurrected"
+      async: 45
+      poll: 0
+      ignore_errors: true
+
+    - name: Delete the virtual bridge physical connection (br0-slave)
+      ansible.builtin.command: nmcli con delete br0-slave
+      ignore_errors: true
+
+    - name: Delete the virtual bridge (br0)
+      ansible.builtin.command: nmcli con delete br0
+      ignore_errors: true
+
+    - name: Wait for host to reconnect on the recreated interface
+      ansible.builtin.wait_for_connection:
+        timeout: 60
+        delay: 5
+
+- name: Check if libvirt default pool exists
+  ansible.builtin.command: virsh pool-info default
+  register: pool_check
+  failed_when: false
+  changed_when: false
+
+- name: Stop and delete default storage pool (if exists)
+  when: pool_check.rc == 0
+  block:
+    - name: Stop default pool
+      ansible.builtin.command: virsh pool-destroy default
+
+    - name: Delete default pool
+      ansible.builtin.command: virsh pool-undefine default

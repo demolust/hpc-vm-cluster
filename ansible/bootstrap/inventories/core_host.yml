@@ -1,0 +1,7 @@
+---
+all:
+  children:
+    core_host:
+      hosts:
+        core-server:
+          ansible_host: IP_ADDRESS_PENDING
