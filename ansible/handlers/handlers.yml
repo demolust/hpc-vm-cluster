@@ -1,0 +1,12 @@
+---
+- name: Restart slurmctld
+  ansible.builtin.systemd:
+    name: slurmctld
+    state: restarted
+  when: inventory_hostname in groups['control_nodes']
+
+- name: Restart slurmd
+  ansible.builtin.systemd:
+    name: slurmd
+    state: restarted
+  when: inventory_hostname in groups['prod_nodes']

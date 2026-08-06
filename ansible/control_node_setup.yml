@@ -1,0 +1,15 @@
+---
+- name: Control Nodes Setup
+  hosts: control_nodes
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Base setup
+      ansible.builtin.include_tasks: tasks/control/setup.yml
+
+  handlers:
+    - name: Load General Handlers
+      ansible.builtin.import_tasks: handlers/handlers.yml
+
+    - name: Load Specific Handlers
+      ansible.builtin.import_tasks: handlers/control/handlers.yml

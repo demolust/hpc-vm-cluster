@@ -1,0 +1,27 @@
+# --- GLOBAL CLUSTER SETTINGS ---
+ClusterName=hpccluster
+SlurmctldHost={{ groups['control_nodes'][0] }}
+SrunPortRange=60000-60050
+
+# --- SECURITY & AUTHENTICATION ---
+SlurmUser=slurm
+AuthType=auth/munge
+CryptoType=crypto/munge
+
+# --- LOGGING & DIRECTORIES ---
+SlurmctldLogFile=/var/log/slurm/slurmctld.log
+SlurmdLogFile=/var/log/slurm/slurmd.log
+SlurmctldPidFile=/var/run/slurmctld.pid
+SlurmdPidFile=/var/run/slurmd.pid
+StateSaveLocation=/var/spool/slurmctld
+SlurmdSpoolDir=/var/spool/slurmd
+
+# --- NODE DEFINITIONS ---
+# Dynamically injected from Ansible hostvars via slurmd -C
+{% for host in groups['prod_nodes'] %}
+{{ hostvars[host]['slurmd_hardware_config']['stdout'] }} State=UNKNOWN
+{% endfor %}
+
+# --- PARTITION DEFINITIONS ---
+# Automatically groups all production nodes into the 'normal' partition
+PartitionName=normal Nodes={{ groups['prod_nodes'] | join(',') }} Default=YES MaxTime=24:00:00 State=UP

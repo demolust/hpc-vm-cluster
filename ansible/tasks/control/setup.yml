@@ -1,0 +1,173 @@
+---
+- name: Get Network Subnet and Mask
+  ansible.builtin.shell: "ip route show dev {{ cluster_interface }} | grep 'proto kernel' | awk '{print $1}'"
+  register: network_info
+  changed_when: false
+
+- name: Get Network IP
+  ansible.builtin.shell: "ip -o -4 addr show {{ cluster_interface }} | awk '{print $4}'"
+  register: ip_info
+  changed_when: false
+
+- name: Set facts for subnet and mask
+  ansible.builtin.set_fact:
+    remote_subnet: "{{ network_info.stdout.split('/')[0] }}"
+    remote_netmask: "{{ network_info.stdout.split('/')[1] }}"
+    remote_server_ip: "{{ ip_info.stdout.split('/')[0] }}"
+
+- name: Create|Update the system groups
+  ansible.builtin.group:
+    name: "{{ item.value.name }}"
+    state: present
+    system: "{{ item.value.system | default(false) }}"
+  loop: "{{ system_groups | dict2items }}"
+
+- name: Create|Update the system users
+  ansible.builtin.user:
+    name: "{{ item.value.name }}"
+    uid: "{{ item.value.uid }}"
+    create_home: "{{ item.value.home | default(false) }}"
+    system: "{{ item.value.system | default(false) }}"
+    shell: "{{ item.value.shell | default('/usr/sbin/nologin') }}"
+    group: "{{ item.value.group | default(item.value.name) }}"
+    groups: "{{ item.value.groups | default(omit) }}"
+    append: "{{ true if item.value.groups is defined else omit }}"
+    state: present
+  loop: "{{ system_users | dict2items }}"
+
+- name: Ensure major dependencies are installed (EPEL/config-manager)
+  ansible.builtin.dnf:
+    name:
+      - epel-release
+      - dnf-plugins-core
+    state: present
+    update_cache: true
+  when:
+    - ansible_os_family == "RedHat"
+    - ansible_distribution != "Fedora"
+
+- name: Install dependencies
+  ansible.builtin.dnf:
+    name:
+      - htop
+      - firewalld
+      - nfs-utils
+      - munge
+      - slurm
+      - slurm-slurmctld
+    state: present
+    update_cache: true
+  when: ansible_os_family == "RedHat"
+
+- name: Ensure SSH is allowed offline before starting firewalld
+  ansible.posix.firewalld:
+    service: ssh
+    state: enabled
+    permanent: true
+    offline: true
+  when: ansible_os_family == "RedHat"
+
+- name: Enable and start core services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - firewalld
+    - nfs-server
+  when: ansible_os_family == "RedHat"
+
+- name: Dynamically get the NetworkManager connection name for the cluster interface
+  ansible.builtin.shell: "nmcli -t -f NAME,DEVICE connection show | awk -F: '$2==\"{{ cluster_interface }}\" {print $1}'"
+  when: ansible_os_family == "RedHat"
+  register: nm_conn_name
+  changed_when: false
+
+- name: Bind the internal interface to the internal firewalld zone via NetworkManager
+  ansible.builtin.command: "nmcli connection modify '{{ nm_conn_name.stdout }}' connection.zone internal"
+  when: 
+    - ansible_os_family == "RedHat"
+    - nm_conn_name.stdout != ""
+  register: nmcli_result
+  changed_when: nmcli_result.rc == 0
+
+- name: Apply NetworkManager changes
+  ansible.builtin.command: "nmcli connection up '{{ nm_conn_name.stdout }}'"
+  when: 
+    - ansible_os_family == "RedHat"
+    - nmcli_result.changed
+
+- name: Bind the internal interface to the internal firewalld zone
+  ansible.posix.firewalld:
+    zone: internal
+    interface: "{{ cluster_interface }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  when: ansible_os_family == "RedHat"
+
+- name: Allow cluster ports via firewalld
+  ansible.posix.firewalld:
+    zone: internal
+    service: "{{ item.name | default(omit) }}"
+    port: "{{ (item.port + '/' + item.proto) if item.name is not defined else omit }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  loop: "{{ control_services }}"
+  when: ansible_os_family == "RedHat"
+
+- name: Map hostnames to isolated network IPs in /etc/hosts
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - ISOLATED CLUSTER NETWORK"
+    block: |
+      {% for host in groups['control_nodes'] + groups['prod_nodes'] %}
+      {{ hostvars[host]['isolated_ip'] }} {{ host }}
+      {% endfor %}
+    state: present
+    backup: true
+
+- name: Disable NFSv3 on the control node
+  community.general.ini_file:
+    path: /etc/nfs.conf
+    section: nfsd
+    option: vers3
+    value: "n"
+    state: present
+    backup: true
+  notify: Restart nfs service
+
+- name: Create {{ share_dir }} directory (sticky bit)
+  ansible.builtin.file:
+    path: "{{ share_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '2777'
+
+- name: Tell SELinux to allow NFS to export read/write directories
+  ansible.posix.seboolean:
+    name: nfs_export_all_rw
+    state: true
+    persistent: true
+  when: ansible_selinux.status == "enabled"
+
+- name: Add {{ share_dir }} to NFS exports
+  ansible.builtin.template:
+    src: control/exports.j2
+    dest: "/etc/exports"
+    mode: '0644'
+  notify: Rescan nfs exports
+
+- name: Ensure Slurm state and log directories exist with correct ownership
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: '0755'
+  loop:
+    - /var/spool/slurmctld
+    - /var/spool/slurmd
+    - /var/log/slurm

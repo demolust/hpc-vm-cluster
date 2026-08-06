@@ -1,0 +1,12 @@
+---
+- name: Restart nfs service
+  ansible.builtin.systemd:
+    name: nfs-server
+    enabled: true
+    state: started
+  when: ansible_os_family == "RedHat"
+
+- name: Rescan nfs exports
+  ansible.builtin.command: exportfs -arv
+  when: ansible_os_family == "RedHat"
+

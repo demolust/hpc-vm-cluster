@@ -1,0 +1,16 @@
+---
+cluster_interface: "eth1"
+# General Services
+control_services:
+  # NFS Services (NFSv4)
+  - {name: 'nfs', port: '2049', proto: 'tcp'}
+  # slurmctld (controller)
+  - {port: '6817', proto: 'tcp'}
+  # slurmdbd (accounting database)
+  - {port: '6819', proto: 'tcp'}
+  # munge (authentication, required for Slurm)
+  - {port: '708', proto: 'tcp'}
+  # srun interactive output stream
+  - {port: '60000-60050', proto: 'tcp'}
+
+share_dir: "/data"

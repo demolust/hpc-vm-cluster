@@ -1,0 +1,12 @@
+---
+- name: Prod Nodes Setup
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Base slurm setup
+      ansible.builtin.include_tasks: tasks/slurm_setup.yml
+
+  handlers:
+    - name: Load General Handlers
+      ansible.builtin.import_tasks: handlers/handlers.yml

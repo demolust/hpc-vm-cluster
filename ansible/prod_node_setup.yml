@@ -1,0 +1,15 @@
+---
+- name: Prod Nodes Setup
+  hosts: prod_nodes
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Base setup
+      ansible.builtin.include_tasks: tasks/prod/setup.yml
+
+  handlers:
+    - name: Load General Handlers
+      ansible.builtin.import_tasks: handlers/handlers.yml
+
+    - name: Load Specific Handlers
+      ansible.builtin.import_tasks: handlers/prod/handlers.yml

@@ -1,0 +1,41 @@
+---
+ansible_ssh_common_args: >
+  -o StrictHostKeyChecking=no
+  -o UserKnownHostsFile=/dev/null
+ansible_user: almalinux
+
+
+system_groups:
+  munge:
+    name: "munge"
+    gid: 801
+    system: true
+  slurm:
+    name: "slurm"
+    gid: 802
+    system: true
+  hpcuser:
+    name: "hpcuser"
+    gid: 2001
+    system: false
+
+system_users:
+  munge:
+    name: "munge"
+    uid: 801
+    shell: "/usr/sbin/nologin"
+    group: "{{ system_groups.munge.name }}"
+    system: true
+  slurm:
+    name: "slurm"
+    uid: 802
+    shell: "/usr/sbin/nologin"
+    group: "{{ system_groups.slurm.name }}"
+    system: true
+  hpcuser:
+    name: "hpcuser"
+    uid: 2001
+    shell: "/bin/bash"
+    group: "{{ system_groups.slurm.name }}"
+    system: false
+    home: true

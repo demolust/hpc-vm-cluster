@@ -1,0 +1,8 @@
+"prod_nodes":
+  "hosts":
+    "prod-01":
+      "ansible_host": "IP_ADDRESS_PENDING"
+      "isolated_ip": "10.99.0.11"
+    "prod-02":
+      "ansible_host": "IP_ADDRESS_PENDING"
+      "isolated_ip": "10.99.0.12"

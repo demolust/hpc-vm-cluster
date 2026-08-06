@@ -1,0 +1,12 @@
+---
+cluster_interface: "eth1"
+# General Services
+prod_services:
+  # slurmd (compute node daemon)
+  - {port: '6818', proto: 'tcp'}
+  # munge (authentication, required for Slurm)
+  - {port: '708', proto: 'tcp'}
+  # srun interactive output stream
+  - {port: '60000-60050', proto: 'tcp'}
+
+share_dir: "/data"

@@ -1,0 +1,5 @@
+"control_nodes":
+  "hosts":
+    "control-01":
+      "ansible_host": "IP_ADDRESS_PENDING"
+      "isolated_ip": "10.99.0.10"
