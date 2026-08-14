@@ -26,16 +26,15 @@
       ansible.builtin.command: nmcli con delete eth-resurrected
       ignore_errors: true
 
-    - name: Recreate standard connection on the physical interface
+    - name: Release bridge port and restore standard connection on the physical interface
       ansible.builtin.shell: >
+        nmcli con down br0 || true;
+        nmcli con down br0-slave || true;
+        nmcli con delete br0-slave || true;
         nmcli con add type ethernet ifname "{{ physical_device }}" con-name "eth-resurrected" &&
         nmcli con up "eth-resurrected"
       async: 45
       poll: 0
-      ignore_errors: true
-
-    - name: Delete the virtual bridge physical connection (br0-slave)
-      ansible.builtin.command: nmcli con delete br0-slave
       ignore_errors: true
 
     - name: Delete the virtual bridge (br0)

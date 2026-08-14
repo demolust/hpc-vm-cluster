@@ -65,13 +65,19 @@
       ansible.builtin.command: >
         nmcli con add ifname br0 type bridge con-name br0
 
+    - name: Configure br0 for DHCP and bridge-port autoconnect
+      ansible.builtin.command: >
+        nmcli con mod br0 ipv4.method auto ipv6.method auto connection.autoconnect-slaves 1
+
     - name: Plug the physical device into the bridge
       ansible.builtin.command: >
         nmcli con add type ethernet ifname "{{ active_device }}" master br0 con-name br0-slave
 
     - name: Swap the network connection
       ansible.builtin.shell: >
-        nmcli con up br0 && nmcli con down "{{ active_con_name }}"
+        nmcli con down "{{ active_con_name }}" &&
+        nmcli con up br0 &&
+        nmcli con up br0-slave
       async: 45
       poll: 0
       ignore_errors: true
